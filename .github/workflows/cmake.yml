@@ -21,11 +21,6 @@ jobs:
       run: |
         git config --global --add safe.directory $GITHUB_WORKSPACE
 
-    - name: Test the decoding
-      run: |
-        cc -std=c11 -Wall -Wextra -Werror -Iinclude/private tests/decode.c src/decode.c -o /tmp/decode
-        /tmp/decode
-
     - name: Create Build Environment
       run: |
         cmake -E make_directory ${{runner.workspace}}/build
@@ -59,9 +54,20 @@ jobs:
         retention-days: 2
         archive: false
 
+  decoding:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Test the decoding
+      run: |
+        cc -std=c11 -Wall -Wextra -Werror -Iinclude/private tests/decode.c src/decode.c -o decode
+        ./decode
+
   deploy:
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, decoding]
     if: github.ref_type == 'tag'
     permissions:
       contents: write
