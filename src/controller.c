@@ -156,8 +156,14 @@ static BOOL startMouse(struct Ps2* ps2)
 
 BOOL startController(struct Ps2* ps2)
 {
-    // Nothing of the devices' is to come between the controller's own answers.
-    if (!command(ps2, KEYBOARD_OFF) || !command(ps2, MOUSE_OFF)) {
+    // Nothing of the devices' is to come between the controller's own answers. Some controllers take no command
+    // while a byte waits.
+    drain(ps2);
+    if (!command(ps2, KEYBOARD_OFF)) {
+        return FALSE;
+    }
+    drain(ps2);
+    if (!command(ps2, MOUSE_OFF)) {
         return FALSE;
     }
     drain(ps2);
@@ -183,6 +189,7 @@ BOOL startController(struct Ps2* ps2)
 
 void enableInterrupts(struct Ps2* ps2)
 {
+    drain(ps2);
     command(ps2, KEYBOARD_OFF);
     drain(ps2);
     setConfig(ps2, TRANSLATE | KEYBOARD_INTERRUPT | (ps2->has_mouse ? MOUSE_INTERRUPT : 0),
@@ -191,7 +198,9 @@ void enableInterrupts(struct Ps2* ps2)
 
 void stopController(struct Ps2* ps2)
 {
+    drain(ps2);
     command(ps2, KEYBOARD_OFF);
+    drain(ps2);
     command(ps2, MOUSE_OFF);
     drain(ps2);
     setConfig(ps2, 0, KEYBOARD_INTERRUPT | MOUSE_INTERRUPT);
