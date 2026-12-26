@@ -59,8 +59,12 @@ int main(int argc, char** argv)
     request->io_Data = &server;
     DoIO((struct IORequest*)request);
 
-    printf("EventLog is listening\n");
-    fflush(stdout);
+    // On exec's raw serial output, for the script that presses the keys.
+    for (const char* c = "EventLog is listening\n"; *c; ++c) {
+        register struct Library* a6 asm("a6") = (struct Library*)SysBase;
+        register ULONG d0 asm("d0") = *c;
+        __asm__ volatile("jsr a6@(-516)" : "+d"(d0) : "a"(a6) : "d1", "a0", "a1", "cc", "memory");
+    }
     for (LONG ticks = 50 * (argc > 2 ? atoi(argv[2]) : 60); ticks > 0 && !over; ticks -= 10) {
         Delay(10);
     }
