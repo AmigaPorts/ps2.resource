@@ -41,7 +41,7 @@ not found: PS/2 was not made for that.
 
 ## Limits
 
-- Tested in QEMU only. See the table in `tests/README.md`.
+- Tested in QEMU only: on m68k-machine and x86ume, with the q35 machine.
 - On a PC whose firmware pretends that a USB keyboard is a PS/2 one, that ends when a USB driver takes the USB
   controller.
 - The PC's other commands on the controller, such as the one that resets the PC, are not used.
