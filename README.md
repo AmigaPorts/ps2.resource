@@ -53,7 +53,7 @@ As the other AmigaPorts drivers, with CMake in the `amigadev/crosstools:m68k-ami
     cmake -B build -DM68K_CPU=custom -DM68K_FPU=custom -DM68K_CRT=custom
     cmake --build build
 
-`-DPS2_DEBUG=ON` has it say on the serial output what it finds.
+`-DPS2_DEBUG=ON` has it say with `RawPutChar()` what it finds. Not on x86ume, where that waits for ever.
 
 The driver was written with the help of an AI assistant (Claude).
 

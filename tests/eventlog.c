@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: MPL-2.0 */
-// EventLog FILE [SECONDS]: writes down what goes through input.device, until F10
+// EventLog FILE [SECONDS [SERIAL]]: writes down what goes through input.device, until F10
 // is let go or the time is over. One line for each event: class, code, qualifiers, x and y.
 #include <devices/input.h>
 #include <devices/inputevent.h>
@@ -48,7 +48,7 @@ int main(int argc, char** argv)
     FILE* out = argc > 1 ? fopen(argv[1], "w") : NULL;
 
     if (!out || !request || OpenDevice("input.device", 0, (struct IORequest*)request, 0)) {
-        printf("EventLog FILE [SECONDS]\n");
+        printf("EventLog FILE [SECONDS [SERIAL]]\n");
         return 20;
     }
 
@@ -59,8 +59,8 @@ int main(int argc, char** argv)
     request->io_Data = &server;
     DoIO((struct IORequest*)request);
 
-    // On exec's raw serial output, for the script that presses the keys.
-    for (const char* c = "EventLog is listening\n"; *c; ++c) {
+    // On exec's raw serial output, for a script that presses the keys. x86ume has none, and stops at this.
+    for (const char* c = argc > 3 ? "EventLog is listening\n" : ""; *c; ++c) {
         register struct Library* a6 asm("a6") = (struct Library*)SysBase;
         register ULONG d0 asm("d0") = *c;
         __asm__ volatile("jsr a6@(-516)" : "+d"(d0) : "a"(a6) : "d1", "a0", "a1", "cc", "memory");

@@ -15,6 +15,7 @@ if(NOT TARGET interrupt)
     CPMGetPackage(interrupt.library)
 endif()
 
+# Not on x86ume, where that output waits for ever.
 option(PS2_DEBUG "Say on exec's raw serial output what is found" OFF)
 
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
@@ -56,9 +57,11 @@ target_link_libraries(ps2.resource PRIVATE devicetree interrupt gcc)
 check_rom(ps2.resource ps2.resource)
 bin_to_header(ps2.resource)
 
-add_executable(EventLog tests/eventlog.c)
-target_compile_options(EventLog PRIVATE -O2 -m68020 -noixemul -Wall -Wextra -Wno-pointer-sign -Werror)
-target_link_options(EventLog PRIVATE -m68020 -noixemul)
+foreach(program eventlog initmodule)
+    add_executable(${program} tests/${program}.c)
+    target_compile_options(${program} PRIVATE -O2 -m68020 -noixemul -Wall -Wextra -Wno-pointer-sign -Werror)
+    target_link_options(${program} PRIVATE -m68020 -noixemul)
+endforeach()
 
 add_project_info(
     "ps2.resource for AmigaOS 3.x"
