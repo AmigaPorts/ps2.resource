@@ -22,6 +22,7 @@
 #define TRANSLATE 0x40 // the keyboard's codes to set 1
 
 // Commands for the devices, and their answers.
+#define GET_STATUS 0xE9 // three bytes, the buttons in the first
 #define GET_ID 0xF2
 #define SET_RATE 0xF3
 #define START_SENDING 0xF4
@@ -139,6 +140,16 @@ static BOOL startMouse(struct Ps2* ps2)
     ps2->pointer.size = id == 3 || id == 4 ? 4 : 3;
     ps2->pointer.five = id == 4;
     debugLog(ps2->exec_base, "mouse, ID", id);
+
+    // It says nothing of a button that is held since before, as for the boot menu.
+    if (tell(ps2, TRUE, GET_STATUS)) {
+        WORD status = readData(ps2);
+
+        if (status != NOTHING && readData(ps2) != NOTHING && readData(ps2) != NOTHING) {
+            ps2->held = (status & 4 ? MOUSE_LEFT : 0) | (status & 1 ? MOUSE_RIGHT : 0)
+                | (status & 2 ? MOUSE_MIDDLE : 0);
+        }
+    }
 
     return setRate(ps2, 100) && tell(ps2, TRUE, START_SENDING);
 }

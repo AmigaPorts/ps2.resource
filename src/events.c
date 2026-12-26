@@ -31,11 +31,15 @@
 #define AGAIN 0xFE
 #define CAPS_LIGHT 0x04
 
-static void send(struct Ps2* ps2, struct InputEvent* event, UWORD command)
+// IND_ADDEVENT also has input.device repeat keys, and tell those who ask it what is held, as the boot menu does.
+static void send(struct Ps2* ps2, struct InputEvent* event)
 {
     struct ExecBase* SysBase = ps2->exec_base;
+    BOOL add = ps2->add_event && (event->ie_Class == IECLASS_RAWMOUSE || event->ie_Class == IECLASS_RAWKEY);
 
-    ps2->input->io_Command = command;
+    // A wheel is not held.
+    add = add && !(event->ie_Class == IECLASS_RAWKEY && (event->ie_Code & ~IECODE_UP_PREFIX) >= WHEEL_UP);
+    ps2->input->io_Command = add ? IND_ADDEVENT : IND_WRITEEVENT;
     ps2->input->io_Flags = 0;
     ps2->input->io_Length = sizeof(*event);
     ps2->input->io_Data = event;
@@ -83,8 +87,7 @@ static void sendKey(struct Ps2* ps2, UBYTE code, UWORD more)
         ps2->before[1] = ps2->before[0];
         ps2->before[0] = (UWORD)(key << 8) | (event.ie_Qualifier & 0xFF);
     }
-    // Input repeats a key that it hears of in this way.
-    send(ps2, &event, ps2->repeats ? IND_ADDEVENT : IND_WRITEEVENT);
+    send(ps2, &event);
 }
 
 static void setLights(struct Ps2* ps2)
@@ -137,7 +140,7 @@ static void keyboardByte(struct Ps2* ps2, UBYTE byte)
     }
     if (!up && was_down) {
         // The keyboard's own repeat.
-        if (!ps2->repeats && !qualifierOf(key)) {
+        if (!ps2->add_event && !qualifierOf(key)) {
             sendKey(ps2, code, IEQUALIFIER_REPEAT);
         }
         return;
@@ -169,7 +172,7 @@ static void sendMouse(struct Ps2* ps2, UWORD code, WORD x, WORD y)
     event.ie_Qualifier = ps2->qualifiers | ps2->buttons | IEQUALIFIER_RELATIVEMOUSE;
     event.ie_X = x;
     event.ie_Y = y;
-    send(ps2, &event, IND_WRITEEVENT);
+    send(ps2, &event);
 }
 
 // As a raw key and with the NewMouse class, one after the other.
@@ -183,11 +186,11 @@ static void sendNewMouse(struct Ps2* ps2, UBYTE code)
         event.ie_Class = classes[i];
         event.ie_Code = code;
         event.ie_Qualifier = ps2->qualifiers | ps2->buttons;
-        send(ps2, &event, IND_WRITEEVENT);
+        send(ps2, &event);
     }
 }
 
-static void mouseByte(struct Ps2* ps2, UBYTE byte)
+void setButtons(struct Ps2* ps2, UBYTE held)
 {
     static const struct {
         UBYTE button, code;
@@ -197,6 +200,26 @@ static void mouseByte(struct Ps2* ps2, UBYTE byte)
         {MOUSE_RIGHT, IECODE_RBUTTON, IEQUALIFIER_RBUTTON},
         {MOUSE_MIDDLE, IECODE_MBUTTON, IEQUALIFIER_MIDBUTTON},
     };
+
+    for (ULONG i = 0; i < sizeof(buttons) / sizeof(*buttons); ++i) {
+        BOOL now = (held & buttons[i].button) != 0;
+
+        if (now != ((ps2->buttons & buttons[i].qualifier) != 0)) {
+            ps2->buttons ^= buttons[i].qualifier;
+            sendMouse(ps2, buttons[i].code | (now ? 0 : IECODE_UP_PREFIX), 0, 0);
+        }
+    }
+
+    BOOL fourth = (held & MOUSE_FOURTH) != 0;
+
+    if (fourth != ps2->fourth) {
+        ps2->fourth = fourth;
+        sendNewMouse(ps2, FOURTH_BUTTON | (fourth ? 0 : IECODE_UP_PREFIX));
+    }
+}
+
+static void mouseByte(struct Ps2* ps2, UBYTE byte)
+{
     struct MouseMove move;
 
     if (!decodeMouse(&ps2->pointer, byte, &move)) {
@@ -205,22 +228,7 @@ static void mouseByte(struct Ps2* ps2, UBYTE byte)
     if (move.x || move.y) {
         sendMouse(ps2, IECODE_NOBUTTON, move.x, move.y);
     }
-
-    for (ULONG i = 0; i < sizeof(buttons) / sizeof(*buttons); ++i) {
-        BOOL now = (move.buttons & buttons[i].button) != 0;
-
-        if (now != ((ps2->buttons & buttons[i].qualifier) != 0)) {
-            ps2->buttons ^= buttons[i].qualifier;
-            sendMouse(ps2, buttons[i].code | (now ? 0 : IECODE_UP_PREFIX), 0, 0);
-        }
-    }
-
-    BOOL fourth = (move.buttons & MOUSE_FOURTH) != 0;
-
-    if (fourth != ps2->fourth) {
-        ps2->fourth = fourth;
-        sendNewMouse(ps2, FOURTH_BUTTON | (fourth ? 0 : IECODE_UP_PREFIX));
-    }
+    setButtons(ps2, move.buttons);
 
     WORD notches = move.wheel < 0 ? -move.wheel : move.wheel;
 

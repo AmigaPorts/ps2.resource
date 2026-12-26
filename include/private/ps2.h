@@ -36,6 +36,8 @@ struct Ps2 {
     UWORD ring[RING_SIZE];
     ULONG lost;
     ULONG signal;
+    struct Task* starter; // waits for `started`
+    ULONG started;
 
     struct KeyDecoder keys;
     struct MouseDecoder pointer;
@@ -46,7 +48,9 @@ struct Ps2 {
     BOOL caps_lock, fourth;
     UBYTE lights_state;  // LIGHTS_...
 
-    BOOL has_mouse, repeats; // input.device repeats keys
+    BOOL has_mouse;
+    BOOL add_event;      // input.device has IND_ADDEVENT
+    UBYTE held;          // mouse buttons at the start, MOUSE_...
     struct IOStdReq* input;
     APTR previous_cold_reboot;
 
@@ -80,6 +84,7 @@ void startServing(struct Ps2* ps2);
 
 // events.c
 void handleByte(struct Ps2* ps2, UWORD entry);
+void setButtons(struct Ps2* ps2, UBYTE buttons);
 
 #ifdef PS2_DEBUG
 void debugLog(struct ExecBase* SysBase, const char* text, ULONG value);

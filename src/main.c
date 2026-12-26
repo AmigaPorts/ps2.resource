@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: MPL-2.0 */
 #include "ps2.h"
 
+#include <devices/input.h>
+#include <devices/newstyle.h>
+#include <exec/errors.h>
 #include <exec/memory.h>
 #include <exec/resident.h>
 
@@ -68,6 +71,28 @@ static void coldReboot(struct ExecBase* SysBase asm("a6"))
     Permit();
 }
 
+// By asking, as version 50 has another command of that number.
+static BOOL hasAddEvent(struct Ps2* ps2)
+{
+    struct ExecBase* SysBase = ps2->exec_base;
+    struct NSDeviceQueryResult result = {0};
+
+    ps2->input->io_Command = NSCMD_DEVICEQUERY;
+    ps2->input->io_Flags = 0;
+    ps2->input->io_Length = sizeof(result);
+    ps2->input->io_Data = &result;
+    if (DoIO((struct IORequest*)ps2->input) || !result.nsdqr_SupportedCommands) {
+        return FALSE;
+    }
+    for (const UWORD* command = result.nsdqr_SupportedCommands; *command; ++command) {
+        if (*command == IND_ADDEVENT) {
+            return TRUE;
+        }
+    }
+
+    return FALSE;
+}
+
 static BOOL start(struct Ps2* ps2)
 {
     struct ExecBase* SysBase = ps2->exec_base;
@@ -78,7 +103,7 @@ static BOOL start(struct Ps2* ps2)
         debugLog(SysBase, "no input.device", 0);
         return FALSE;
     }
-    ps2->repeats = ps2->input->io_Device->dd_Library.lib_Version >= 47;
+    ps2->add_event = hasAddEvent(ps2);
 
     BYTE bit = AllocSignal(-1);
 
@@ -107,13 +132,18 @@ static BOOL start(struct Ps2* ps2)
     return TRUE;
 }
 
-// The controller needs time, and input.device a task to answer. So nobody waits for this at the start.
 static void task(void)
 {
     struct ExecBase* SysBase = *(struct ExecBase**)4;
     struct Ps2* ps2 = FindTask(NULL)->tc_UserData;
 
-    if (!start(ps2)) {
+    BOOL works = start(ps2);
+
+    if (works) {
+        setButtons(ps2, ps2->held);
+    }
+    Signal(ps2->starter, ps2->started);
+    if (!works) {
         Wait(0); // for ever
     }
     for (;;) {
@@ -139,8 +169,15 @@ APTR initResource(ULONG seglist asm("a0"), struct ExecBase* SysBase asm("a6"))
     }
 
     struct Ps2* ps2 = AllocMem(sizeof(*ps2), MEMF_PUBLIC | MEMF_CLEAR);
+    BYTE bit = AllocSignal(-1);
 
-    if (!ps2) {
+    if (!ps2 || bit < 0) {
+        if (ps2) {
+            FreeMem(ps2, sizeof(*ps2));
+        }
+        if (bit >= 0) {
+            FreeSignal(bit);
+        }
         return NULL;
     }
 
@@ -163,7 +200,13 @@ APTR initResource(ULONG seglist asm("a0"), struct ExecBase* SysBase asm("a6"))
     ps2->task.tc_SPReg = ps2->task.tc_SPUpper;
     ps2->task.tc_MemEntry.lh_Head = (struct Node*)&ps2->task.tc_MemEntry.lh_Tail;
     ps2->task.tc_MemEntry.lh_TailPred = (struct Node*)&ps2->task.tc_MemEntry.lh_Head;
+    ps2->starter = FindTask(NULL);
+    ps2->started = 1UL << bit;
+    SetSignal(0, ps2->started);
     AddTask(&ps2->task, (APTR)task, NULL);
+    // The boot menu, which comes next, looks at what is held.
+    Wait(ps2->started);
+    FreeSignal(bit);
 
     return ps2;
 }
