@@ -7,6 +7,7 @@ It works where `devicetree.resource` describes the controller:
 
 - **m68k-machine**, with `ps2 = guest`: the interrupts are the Amiga's INT2 (`m68k,int2`).
 - **Emu68 for PCs (x86ume)**: `interrupt.library` resolves the ones that the firmware names.
+  It has to be version 1. Version 2 has other calls, and with it the driver does not start.
 
 There are no addresses or interrupt numbers in the driver. A keyboard is a node whose `acpi,hid` or `acpi,cid` is
 `PNP03xx`, and its first two `reg` entries are the data port and the status port. A mouse is one with `PNP0F03`, `0F0E`,

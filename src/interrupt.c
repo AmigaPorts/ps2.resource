@@ -10,6 +10,8 @@
 #define BYTE_WAITS 0x01
 #define FROM_MOUSE 0x20
 
+#define INTERRUPT_LIBRARY_VERSION 1
+
 // Take what waits. An interrupt that comes on an edge does not come again for a byte that is left. Both
 // servers do this for both devices, as the bytes come one after the other whoever they are from.
 static ULONG __attribute__((used)) serve(struct Ps2* ps2 asm("a1"))
@@ -81,8 +83,15 @@ BOOL addServers(struct Ps2* ps2)
     }
 
     // Emu68 for PCs: each its own, at the I/O APIC.
-    ps2->interrupts = InterruptBase = OpenLibrary("interrupt.library", 0);
+    ps2->interrupts = InterruptBase = OpenLibrary("interrupt.library", INTERRUPT_LIBRARY_VERSION);
     if (!InterruptBase) {
+        return FALSE;
+    }
+    // Version 2 has other calls, and fewer; OpenLibrary() takes any version that is not too old.
+    if (InterruptBase->lib_Version != INTERRUPT_LIBRARY_VERSION) {
+        debugLog(SysBase, "cannot use interrupt.library version", InterruptBase->lib_Version);
+        CloseLibrary(InterruptBase);
+        ps2->interrupts = NULL;
         return FALSE;
     }
     for (ULONG i = 0; i < 2 && nodes[i]; ++i) {
